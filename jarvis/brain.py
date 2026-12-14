@@ -59,7 +59,7 @@ def _detect_opencode_cli() -> Optional[str]:
     return None
 
 
-OPENCODE_CLI_PATH = _detect_opencode_cli() or r"C:\Users\ARUMUGAM\AppData\Local\Programs\ai.opencode.desktop\resources\opencode-cli.exe"
+OPENCODE_CLI_PATH = _detect_opencode_cli() or ""
 
 
 @dataclass
@@ -618,7 +618,7 @@ def _stub_respond(text: str, context: Optional[List[Dict[str, Any]]] = None) -> 
 
 
 def _oauth_respond(text: str, context: Optional[List[Dict[str, Any]]] = None) -> Reply:
-    """Invokes OpenCode OAuth engine or Claude OAuth (daily refreshing tokens, zero raw API keys)."""
+    """Route queries through local shortcuts, Claude OAuth, Groq, OpenCode CLI, or Gemini."""
     # Deterministic checks first to keep execution instantaneous and safe
     t = text.lower().strip()
     config = JarvisConfig.from_env()
@@ -698,7 +698,7 @@ def _oauth_respond(text: str, context: Optional[List[Dict[str, Any]]] = None) ->
     if r is not None:
         return r
 
-    if os.path.exists(OPENCODE_CLI_PATH):
+    if OPENCODE_CLI_PATH and os.path.exists(OPENCODE_CLI_PATH):
         try:
             import tempfile
 
