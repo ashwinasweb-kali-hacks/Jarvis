@@ -1,10 +1,9 @@
-"""JARVIS Brain — turns text into decisions, structured replies, and 3D hologram actions.
+"""JARVIS brain: parses spoken/typed text into replies, host actions, and HUD updates.
 
-Features:
-- Pure OAuth routing with daily refreshing tokens (via OpenCode Antigravity).
-- Local uncensored model support (Ollama) for offline execution (0 cloud credits).
-- Instant offline deterministic fallback engine.
-- 3D Hologram doubt visualizer: automatically demonstrates answers with 3D wireframe models.
+Routing order:
+- Local host-control intents run first without touching an LLM.
+- Hosted backends (Gemini, Groq, OpenCode CLI, Claude OAuth) handle open questions.
+- Ollama (`qwen3.5:4b` / `gemma3:4b`) and a keyword stub handle offline runs.
 """
 from __future__ import annotations
 

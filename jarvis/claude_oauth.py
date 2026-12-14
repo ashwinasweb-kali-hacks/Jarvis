@@ -1,8 +1,4 @@
-"""Claude OAuth Manager — Connect your authentic Claude.ai account via OAuth.
-
-Enables JARVIS to route queries through your authenticated Claude subscription (Claude Pro/Team/Max)
-using official PKCE authorization code exchange.
-"""
+"""Claude OAuth PKCE helper for routing JARVIS queries through a user subscription."""
 from __future__ import annotations
 
 import base64
