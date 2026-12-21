@@ -1,49 +1,38 @@
 # JARVIS-OS
 
-JARVIS-OS is a voice assistant I am building for my own PC. You talk to it, it
-answers out loud, and it shows panels and 3D models in your browser. It also
-works inside a Meta Quest 3 headset.
+JARVIS-OS is a voice-first assistant daemon and a WebXR workshop HUD. It is written in Python and plain JavaScript. It is paired with a smart-glasses hardware build documented in [docs/HARDWARE-BOM.md](docs/HARDWARE-BOM.md).
 
-The project also has a hardware side. I am designing my own smart glasses with
-a 4K camera and a small NPU board. The parts list is in
-[`docs/HARDWARE-BOM.md`](docs/HARDWARE-BOM.md). The glasses are not built yet.
-The software runs on Windows today, and the code is in this repo.
+Started as a Python mic-to-Whisper loop in stage-1/ and stage-2/, JARVIS-OS later grew into a browser HUD at shell/index.html. A local HTTP daemon at jarvis/daemon.py now routes voice and typed commands through local Ollama models, Groq or Gemini fallbacks and Windows automation tools.
 
-## How it started
+## What is actually working
 
-I began with two small Python loops in `stage-1/` and `stage-2/`. They record
-from the mic, wait for silence, send the clip to Whisper, and play a short
-acknowledgement sound. Both still run on their own.
+### Voice pipeline
 
-After that I added a local HTTP daemon (`jarvis/daemon.py`) and a browser HUD
-(`shell/index.html`). The daemon takes voice or typed commands, asks a model for
-an answer, and tells the HUD what to show.
+The voice pipeline captures PCM from the browser and detects silence with jarvis/stt.py. It uses faster-whisper offline or Groq Whisper if a key is set. Replies are produced with edge-tts, piper or pyttsx3 via jarvis/tts.py.
 
-## What works right now
+### HUD & 3D scene
 
-Voice input comes from the browser. It records raw audio, cuts the clip when you
-stop talking, and transcribes it with `faster-whisper` offline. If you set a
-Groq key, it can use Groq Whisper instead. Replies use `edge-tts` by default, or
-`piper` / `pyttsx3` when you want speech without the internet.
+The HUD and 3D scene use an HTML/CSS shell at shell/index.html. A Spline stage and Three.js wireframes are loaded from shell/three.min.js. WebXR mode has been tested over USB adb reverse on Quest 3.
 
-The HUD has a Spline stage, Three.js wireframes, and a WebXR mode that I tested
-on Quest 3 over USB. The brain (`jarvis/brain.py`) tries a local Ollama model
-first, then Gemini, then Groq, then a local CLI, and finally an offline keyword
-stub. The stub means the assistant still answers when no API key is set.
+### Brain chain
 
-Tools that can hurt the PC, like delete, shutdown or kill process, go through
-`jarvis/approvals.py`. You must type `confirm` before they run. Each action is
-written to `~/.jarvis/actions.log`.
+The brain chain in jarvis/brain.py sends intents to Ollama models qwen3.5:4b or gemma3:4b, or to Gemini via jarvis/gemini.py, or to Groq via jarvis/llm.py. If no API key exists, a local CLI or an offline keyword stub is used.
 
-Still not done: wake word tuning, the bootable Linux ISO scripts (these are
-experiments), and building the glasses.
+### Permission gate
 
-## Run it on Windows
+Destructive host actions such as delete, shutdown or process kill are guarded by jarvis/approvals.py. They need a `confirm` before they run. All actions are logged to ~/.jarvis/actions.log.
 
-Double-click `run-jarvis.bat`. It starts the daemon and opens the HUD in your
-browser. Or do it by hand:
+### Stage 1 & Stage 2 loops
 
-```powershell
+Standalone CLI entrypoints can still be run directly with `python -m core.main` inside the stage-1/ and stage-2/ directories.
+
+### Experimental / planned
+
+Experimental work includes Linux ISO scripts build-iso.py and build_bootable_iso.py, tuning of the wake-word detector and a 42-part RK3576 glasses hardware build listed in docs/HARDWARE-BOM.md.
+
+## Quick start (Windows)
+
+```
 git clone https://github.com/ashwinasweb-kali-hacks/Jarvis.git
 cd Jarvis
 py -3 -m venv .venv
@@ -51,85 +40,56 @@ py -3 -m venv .venv
 .venv\Scripts\python.exe -m jarvis.daemon
 ```
 
-Then open <http://127.0.0.1:8765/> in Chrome or Edge.
+Open http://127.0.0.1:8765/ in Chrome or Edge.
 
-On Linux or macOS:
+## Linux / macOS
 
-```bash
+```
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
 python -m jarvis.daemon
 ```
 
-Extra packages for offline speech, audio helpers and tests are listed in
-`requirements-optional.txt`.
+Optional offline TTS (pyttsx3), audio helpers and test packages live in requirements-optional.txt.
 
-To run an early loop on its own:
+## Running Stage 1 or Stage 2 standalone
 
-```powershell
+```
 cd stage-2
 ..\.venv\Scripts\python.exe -m core.main
 ```
 
-## Quest 3
+## Configuration
 
-The simplest path is USB. Start the daemon, plug the headset into the PC, then
-run `connect-quest.bat`. It checks for `adb`, waits for you to accept the USB
-debugging prompt in the headset, sets up `adb reverse tcp:8765`, and opens
-`http://localhost:8765/` in the Quest browser.
+Never store API keys in the repository. Set them as environment variables such as GEMINI_API_KEY or GROQ_API_KEY. Store them in ~/.jarvis/keys.json. Runtime flags in jarvis/config.py can be overridden by environment variables:
 
-For Wi-Fi, run `run-jarvis-vr.bat` with `JARVIS_TLS=1`. The browser will warn
-about the self-signed certificate the first time. Accept it once, then open
-`https://<your-pc-ip>:8765/` in the headset.
-
-## Settings
-
-Please do not put API keys in the repo. Use environment variables
-(`GEMINI_API_KEY`, `GROQ_API_KEY`) or save them in `~/.jarvis/keys.json`.
-
-A few runtime values in `jarvis/config.py` can be changed with env vars:
-
-| Variable | What it does |
-|---|---|
-| `JARVIS_STT_MODEL` | `groq-whisper-large-v3-turbo` or local `faster-whisper-small.en` |
-| `JARVIS_TTS_MODEL` | `edge-tts`, `piper`, `kokoro` or `pyttsx3` |
-| `JARVIS_OLLAMA_URL` | Local Ollama address, default `http://127.0.0.1:11434` |
-| `JARVIS_OLLAMA_MODEL` | Local model name, default `qwen3.5:4b` |
-| `JARVIS_TLS` | Set to `1` to serve the daemon over HTTPS |
+```
+JARVIS_STT_MODEL (groq-whisper-v3-turbo or local faster-whisper-small.en)
+JARVIS_TTS_MODEL (edge-tts, piper, kokoro, pyttsx3)
+JARVIS_OLLAMA_URL (http://127.0.0.1:11434), JARVIS_OLLAMA_MODEL (qwen3.5:4b)
+JARVIS_TLS=1 to launch the HTTPS daemon for Quest WebXR over Wi-Fi (connect-quest.bat sets adb reverse tcp:8765 over USB so http://localhost:8765 works without a cert prompt).
+```
 
 ## Tests
 
-```powershell
+```
 .venv\Scripts\python.exe -m pytest -q
 ```
 
-The tests are headless. They mock the mic, the speakers and the HTTP backends.
-On my PC the last run gave `329 passed, 1 skipped`. Mic quality, speaker output
-and headset frame rate still need a check on real hardware.
+Tests use mocks for microphone capture, audio playback and HTTP backends (329 passed, 1 skipped). Mic quality, speaker playback and headset frame rate must be tested manually on hardware.
 
-## Folder map
+## Repo layout
 
-- `jarvis/` - daemon, brain routing, speech wrappers, approval gate and PC tools
-- `shell/` - HUD HTML and JS, bundled `three.min.js`, `spline-viewer.js`, audio clips
-- `stage-1/`, `stage-2/` - my first Python voice loops
-- `docs/` - roadmap, hardware parts list and gateway notes
-- `tests/` - pytest suite
+- jarvis/ - Daemon, brain routing, STT/TTS wrappers, approval gate and host tools
+- shell/ - HUD HTML/JS, bundled three.min.js, spline-viewer.js and audio clips
+- stage-1/, stage-2/ - Early minimal Python voice loops
+- docs/ - Stage roadmap (JARVIS-OS-STAGES.md) and hardware BOM (HARDWARE-BOM.md)
+- tests/ - Headless pytest suite
 
-The old build notes are in `PROGRESS.md`, `DECISIONS.md` and
-`JARVIS-OS-STAGES.md`.
+## Credits and licenses
 
-## AI help
+Non-commercial personal/fan project. No copyrighted Marvel audio or video assets are included.
 
-I use AI coding tools while building this. I test features on my PC and on the
-Quest 3, and I only write down features here that I have run myself. If you
-find something wrong in this README, open an issue and I will fix it.
+Voice ack clips are located in assets/openpeon-jarvis/ and stage-2/voice/lines/. They are licensed CC BY-NC 4.0. The attribution is kept in assets/openpeon-jarvis/LICENSE. The content is non-commercial only.
 
-## Credits and licences
-
-This is a personal fan project and is not for sale. No Marvel audio or video is
-included.
-
-- Voice acknowledgement clips in `assets/openpeon-jarvis/` and
-  `stage-2/voice/lines/` are under CC BY-NC 4.0 (non-commercial only, credit
-  kept in `assets/openpeon-jarvis/LICENSE`).
-- `shell/three.min.js` is MIT.
+Shell/three.min.js: MIT
